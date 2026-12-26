@@ -44,6 +44,9 @@ a:focus-visible,button:focus-visible{outline:3px solid var(--ink);outline-offset
 .logo{width:1.1em;height:1.1em;vertical-align:-.15em;margin-right:8px}
 button[aria-pressed=true] .logo{filter:invert(1)}
 .logos{display:flex;gap:22px;font-size:2rem;padding-top:24px}
+.row{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:8px 0;cursor:pointer}
+.row span{min-width:0;overflow-wrap:anywhere}
+.blur{filter:blur(6px);user-select:none;background:var(--bg);padding:16px;border-radius:12px;margin:12px 0}
 </style>
 </head>
 <body>
@@ -66,6 +69,13 @@ button[aria-pressed=true] .logo{filter:invert(1)}
     <button type="button" onclick="checkout.close()">Close</button>
     <p id="note" role="status"></p>
   </form>
+  <div id="done" hidden>
+    <p><b>Order received.</b></p>
+    <div class="blur" aria-hidden="true">Username: ••••••••••<br>Password: ••••••••••</div>
+    <button type="button" class="btn" id="see">See details</button>
+    <p id="status" role="status"></p>
+    <button type="button" onclick="checkout.close()">Close</button>
+  </div>
 </dialog>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 <script src="config.js"></script>
@@ -85,13 +95,27 @@ const filters = document.getElementById("filters");
 
 const PLATFORMS = ["YouTube", "TikTok", "Facebook", "Instagram", "X"];
 // [level, followers, price in $, why it costs this]
-const GUIDE = {
-  YouTube: [["Starter","1K subscribers",80,"A new channel with a small audience."],["Growth","5K subscribers",160,"Five times the audience, so more views on each new video."],["Pro","10K+ subscribers",300,"The biggest audience and a longer history of videos, with the most room to earn."]],
-  TikTok: [["Starter","10K followers",40,"An entry level audience."],["Growth","25K followers",90,"A larger audience that can bring more views per post."],["Pro","50K+ followers",180,"Strong reach and more appeal to brands."]],
-  Facebook: [["Starter","5K followers",30,"A small page to build on."],["Growth","20K followers",70,"More followers and more people seeing posts."],["Pro","50K+ followers",150,"A large page with wider reach."]],
-  Instagram: [["Starter","5K followers",25,"A small profile to build on."],["Growth","15K followers",60,"A bigger audience, better for brand deals."],["Pro","40K+ followers",130,"The strongest reach for paid posts."]],
-  X: [["Starter","500 followers",20,"Our lowest priced entry account."],["Growth","3K followers",50,"More people seeing and replying to posts."],["Pro","10K+ followers",110,"A large audience with more earning potential."]]
+const SIZES = ["5K","7.5K","10K","15K","25K","40K","60K","100K+"];
+const PRICES = { // same order as SIZES
+  YouTube:[45,60,80,110,150,200,250,300], TikTok:[30,40,55,70,95,125,160,200],
+  Facebook:[25,35,45,60,85,115,150,190], Instagram:[25,35,45,60,80,110,145,180],
+  X:[20,28,38,50,70,95,125,160]
 };
+const WHY = ["Our entry level: monetized and ready to grow.","More followers than entry level, so posts start with more views.","A solid audience that looks more established.","Better reach and more room to earn.","A strong audience that brands are more likely to notice.","Wide reach, so each post can earn more.","A large, established audience.","Our biggest size, with the most earning potential."];
+const unit = p => p === "YouTube" ? " subscribers" : " followers";
+// turns "Label: value" lines into rows with a copy button
+const rows = text => text.split("\n").map(line => {
+  const i = line.indexOf(": ");
+  if (i < 0) return `<p>${esc(line)}</p>`;
+  const value = esc(line.slice(i + 2));
+  return `<div class="row"><span data-copy="${value}"><small>${esc(line.slice(0, i))}</small><br>${value}</span><button type="button" data-copy="${value}">Copy</button></div>`;
+}).join("");
+document.addEventListener("click", e => {
+  const t = e.target.closest("[data-copy]");
+  if (!t) return;
+  const button = t.parentElement.querySelector("button");
+  navigator.clipboard.writeText(t.dataset.copy).then(() => button.textContent = "Copied", () => button.textContent = "Hold to copy");
+});
 const logo = p => `<img class="logo" alt="" src="https://cdn.jsdelivr.net/npm/simple-icons@13.21.0/icons/${p.toLowerCase()}.svg" onerror="this.remove()">`;
 
 function show(choice){
@@ -99,11 +123,11 @@ function show(choice){
     <p>${esc(a.followers)} followers, earns ${esc(a.monthly)} monthly</p></div>
     <div class="buy"><span class="price">$${Number(a.price).toLocaleString()}${rate ? `<br><small>${pounds(a.price)}</small>` : ""}</span>
     <button class="btn" onclick="buy(${Number(a.id)})">Buy this</button></div></article>`;
-  const tier = (p, [level, followers, price, why]) => `<article><div class="top"><p>${level}</p><h3>${followers}</h3><p>${why}</p></div>
-    <div class="buy"><span class="price">$${price}${rate ? `<br><small>${pounds(price)}</small>` : ""}</span>
-    <button class="btn" onclick="buyTier('${p}','${level}')">Buy</button></div></article>`;
+  const tier = (p, size, i) => `<article><div class="top"><h3>${size}${unit(p)}</h3><p>${WHY[i]}</p></div>
+    <div class="buy"><span class="price">$${PRICES[p][i]}${rate ? `<br><small>${pounds(PRICES[p][i])}</small>` : ""}</span>
+    <button class="btn" onclick="buyTier('${p}',${i})">Buy</button></div></article>`;
   grid.innerHTML = PLATFORMS.filter(p => p === choice).map(p =>
-    `<h2 style="margin-top:28px">${logo(p)}${p} accounts</h2><div class="grid">${accounts.filter(a => a.platform === p).map(stock).join("")}${GUIDE[p].map(t => tier(p, t)).join("")}</div>`).join("");
+    `<h2 style="margin-top:28px">${logo(p)}${p} accounts</h2><div class="grid">${accounts.filter(a => a.platform === p).map(stock).join("")}${SIZES.map((size, i) => tier(p, size, i)).join("")}</div>`).join("");
   [...filters.children].forEach(b => b.setAttribute("aria-pressed", b.textContent === choice));
 }
 const el = id => document.getElementById(id);
@@ -112,18 +136,18 @@ const payInfo = () => {
   const crypto = el("method").value === "Crypto";
   const usd = "$" + Number(chosen.price).toLocaleString();
   el("item").textContent = chosen.name + ": " + (crypto ? "send " + usd + " in USDT" : rate ? "send " + pounds(chosen.price) + " (" + usd + ")" : usd);
-  el("payTo").textContent = crypto ? CRYPTO : BANK + (rate ? "" : "\nUse the Email us button to get the pound amount before paying.");
+  el("payTo").innerHTML = rows(crypto ? CRYPTO : BANK + (rate ? "" : "\nContact us for the pound amount before paying."));
 };
 el("method").onchange = payInfo;
 if (!BANK) el("method").remove(0);
-function buyTier(p, level){
-  const t = GUIDE[p].find(x => x[0] === level);
-  openCheckout({id:null, name: p + " " + level + ", " + t[1], price:t[2]});
+function buyTier(p, i){
+  openCheckout({id:null, name: p + ", " + SIZES[i] + unit(p), price: PRICES[p][i]});
 }
 function buy(id){ openCheckout(accounts.find(a => a.id === id)); }
 function openCheckout(item){
   chosen = item;
   el("order").reset(); el("note").textContent = ""; payInfo();
+  el("order").hidden = false; el("done").hidden = true; el("status").textContent = "";
   el("checkout").showModal();
 }
 el("order").onsubmit = async e => {
@@ -135,8 +159,10 @@ el("order").onsubmit = async e => {
     item: chosen.id ? null : chosen.name + " ($" + chosen.price + ")" + (f.want ? " | wants: " + f.want : ""),
     email: f.email, method: f.method, reference: f.reference});
   el("note").textContent = error ? "Order not sent. Please use the Email us button." : "Order received. We will email you after confirming your payment.";
-  button.disabled = !error;
-  if (!error) setTimeout(() => button.disabled = false, 5000);
+  button.disabled = false;
+  if (error) return;
+  el("order").hidden = true; el("done").hidden = false;
+  el("see").onclick = () => el("status").textContent = "We are confirming your payment. Your login details will be emailed to " + f.email + ".";
 };
 
 let current = "YouTube";
