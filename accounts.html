@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PaidPages | Monetized accounts for sale</title>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,800&family=Figtree:wght@400;600&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#eef0fb;--card:#fff;--ink:#17163b;--soft:#5b5a7d;--blue:#3d35e0;--lime:#c9f45c}
+*{box-sizing:border-box;margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.6 Figtree,system-ui,sans-serif}
+.wrap{max-width:1040px;margin:auto;padding:0 20px}
+header{background:var(--blue);color:#fff;padding-bottom:110px}
+nav{display:flex;justify-content:space-between;align-items:center;padding-top:20px;padding-bottom:56px}
+nav b{font:800 1.3rem 'Bricolage Grotesque',sans-serif}
+nav a{color:#fff}
+h1,h2,h3{font-family:'Bricolage Grotesque',sans-serif;line-height:1.05}
+h1{font-size:clamp(2.6rem,8vw,5rem);font-weight:800;max-width:12ch}
+header p{max-width:44ch;margin:18px 0 26px;font-size:1.1rem}
+.btn{display:inline-block;background:var(--lime);color:var(--ink);font-weight:600;text-decoration:none;padding:13px 22px;border-radius:40px}
+main{margin-top:-60px}
+.filters{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:18px}
+button{font:600 .95rem Figtree,sans-serif;border:0;border-radius:30px;padding:10px 18px;background:var(--card);color:var(--ink);cursor:pointer;box-shadow:0 3px 12px #17163b22}
+button[aria-pressed=true]{background:var(--ink);color:#fff}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:18px}
+article{background:var(--card);border-radius:22px;overflow:hidden}
+.top{padding:22px}
+.top h3{font-size:1.5rem}
+.top p{color:var(--soft)}
+dl{display:flex;gap:30px;margin-top:16px}
+dt{color:var(--soft);font-size:.85rem}
+dd{font-weight:600;font-size:1.15rem}
+.buy{border-top:2px dashed #cfd0ea;padding:18px 22px;display:flex;justify-content:space-between;align-items:center}
+.price{font:800 1.7rem 'Bricolage Grotesque',sans-serif}
+section{padding-top:72px}
+h2{font-size:2rem;margin-bottom:16px}
+ol{padding-left:20px;max-width:55ch}
+footer{margin-top:72px;background:var(--ink);color:#fff;padding:36px 0}
+dialog{border:0;border-radius:22px;padding:24px;width:min(440px,92vw);color:var(--ink)}
+dialog::backdrop{background:#17163bcc}
+dialog input,dialog select{width:100%;font:inherit;padding:11px;margin:5px 0;border:1px solid #cfd0ea;border-radius:10px}
+#payTo{white-space:pre-line;background:var(--bg);padding:14px;border-radius:12px;margin:10px 0;overflow-wrap:anywhere}
+a:focus-visible,button:focus-visible{outline:3px solid var(--ink);outline-offset:3px}
+.logo{width:1.1em;height:1.1em;vertical-align:-.15em;margin-right:8px}
+button[aria-pressed=true] .logo{filter:invert(1)}
+.logos{display:flex;gap:22px;font-size:2rem;padding-top:24px}
+</style>
+</head>
+<body>
+<header><nav class="wrap"><b>PaidPages</b><a href="index.html">Home</a></nav>
+<div class="wrap"><h1>Accounts and prices</h1><p>Choose the account you want, pay, and we email you the login details.</p></div></header>
+<main class="wrap">
+  <div class="filters" id="filters"></div>
+  <div id="grid"></div>
+</main>
+<footer><div class="wrap">Social platforms may restrict or ban transferred accounts. Ask us about the risks before you buy.</div></footer>
+<dialog id="checkout">
+  <h3 id="item"></h3>
+  <form id="order">
+    <select name="method" id="method"><option>Bank transfer</option><option>Crypto</option></select>
+    <div id="payTo"></div>
+    <input name="want" maxlength="150" placeholder="What kind of account? e.g. football (optional)">
+    <input name="email" type="email" placeholder="Your email" required>
+    <input name="reference" placeholder="Payment reference or transaction ID" required>
+    <button class="btn">I have paid</button>
+    <button type="button" onclick="checkout.close()">Close</button>
+    <p id="note" role="status"></p>
+  </form>
+</dialog>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script src="config.js"></script>
+<script>
+
+const db = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+let accounts = [];
+let loaded = false;
+let rate = 0; // pounds per dollar, updated daily
+const pounds = usd => "£" + (usd * rate).toLocaleString("en-GB", {minimumFractionDigits:2, maximumFractionDigits:2});
+const rateReady = fetch("https://api.frankfurter.dev/v1/latest?base=USD&symbols=GBP")
+  .then(r => r.json()).then(d => rate = d.rates.GBP).catch(() => {});
+const esc = t => String(t ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+
+const grid = document.getElementById("grid");
+const filters = document.getElementById("filters");
+
+const PLATFORMS = ["YouTube", "TikTok", "Facebook", "Instagram", "X"];
+// [level, followers, price in $, why it costs this]
+const GUIDE = {
+  YouTube: [["Starter","1K subscribers",80,"A new channel with a small audience."],["Growth","5K subscribers",160,"Five times the audience, so more views on each new video."],["Pro","10K+ subscribers",300,"The biggest audience and a longer history of videos, with the most room to earn."]],
+  TikTok: [["Starter","10K followers",40,"An entry level audience."],["Growth","25K followers",90,"A larger audience that can bring more views per post."],["Pro","50K+ followers",180,"Strong reach and more appeal to brands."]],
+  Facebook: [["Starter","5K followers",30,"A small page to build on."],["Growth","20K followers",70,"More followers and more people seeing posts."],["Pro","50K+ followers",150,"A large page with wider reach."]],
+  Instagram: [["Starter","5K followers",25,"A small profile to build on."],["Growth","15K followers",60,"A bigger audience, better for brand deals."],["Pro","40K+ followers",130,"The strongest reach for paid posts."]],
+  X: [["Starter","500 followers",20,"Our lowest priced entry account."],["Growth","3K followers",50,"More people seeing and replying to posts."],["Pro","10K+ followers",110,"A large audience with more earning potential."]]
+};
+const logo = p => `<img class="logo" alt="" src="https://cdn.jsdelivr.net/npm/simple-icons@13.21.0/icons/${p.toLowerCase()}.svg" onerror="this.remove()">`;
+
+function show(choice){
+  const stock = a => `<article><div class="top"><p>In stock</p><h3>${esc(a.name)}</h3>
+    <p>${esc(a.followers)} followers, earns ${esc(a.monthly)} monthly</p></div>
+    <div class="buy"><span class="price">$${Number(a.price).toLocaleString()}${rate ? `<br><small>${pounds(a.price)}</small>` : ""}</span>
+    <button class="btn" onclick="buy(${Number(a.id)})">Buy this</button></div></article>`;
+  const tier = (p, [level, followers, price, why]) => `<article><div class="top"><p>${level}</p><h3>${followers}</h3><p>${why}</p></div>
+    <div class="buy"><span class="price">$${price}${rate ? `<br><small>${pounds(price)}</small>` : ""}</span>
+    <button class="btn" onclick="buyTier('${p}','${level}')">Buy</button></div></article>`;
+  grid.innerHTML = PLATFORMS.filter(p => p === choice).map(p =>
+    `<h2 style="margin-top:28px">${logo(p)}${p} accounts</h2><div class="grid">${accounts.filter(a => a.platform === p).map(stock).join("")}${GUIDE[p].map(t => tier(p, t)).join("")}</div>`).join("");
+  [...filters.children].forEach(b => b.setAttribute("aria-pressed", b.textContent === choice));
+}
+const el = id => document.getElementById(id);
+let chosen;
+const payInfo = () => {
+  const crypto = el("method").value === "Crypto";
+  const usd = "$" + Number(chosen.price).toLocaleString();
+  el("item").textContent = chosen.name + ": " + (crypto ? "send " + usd + " in USDT" : rate ? "send " + pounds(chosen.price) + " (" + usd + ")" : usd);
+  el("payTo").textContent = crypto ? CRYPTO : BANK + (rate ? "" : "\nUse the Email us button to get the pound amount before paying.");
+};
+el("method").onchange = payInfo;
+if (!BANK) el("method").remove(0);
+function buyTier(p, level){
+  const t = GUIDE[p].find(x => x[0] === level);
+  openCheckout({id:null, name: p + " " + level + ", " + t[1], price:t[2]});
+}
+function buy(id){ openCheckout(accounts.find(a => a.id === id)); }
+function openCheckout(item){
+  chosen = item;
+  el("order").reset(); el("note").textContent = ""; payInfo();
+  el("checkout").showModal();
+}
+el("order").onsubmit = async e => {
+  e.preventDefault();
+  const button = e.submitter; button.disabled = true;
+  const f = Object.fromEntries(new FormData(e.target));
+  const {error} = await db.from("orders").insert({
+    listing_id: chosen.id,
+    item: chosen.id ? null : chosen.name + " ($" + chosen.price + ")" + (f.want ? " | wants: " + f.want : ""),
+    email: f.email, method: f.method, reference: f.reference});
+  el("note").textContent = error ? "Order not sent. Please use the Email us button." : "Order received. We will email you after confirming your payment.";
+  button.disabled = !error;
+  if (!error) setTimeout(() => button.disabled = false, 5000);
+};
+
+let current = "YouTube";
+PLATFORMS.forEach(p => {
+  const b = document.createElement("button");
+  b.innerHTML = logo(p) + p;
+  b.onclick = () => show(current = p);
+  filters.appendChild(b);
+});
+show(current);
+rateReady.then(() => show(current));
+db.from("listings").select("*").eq("sold", false).order("id", {ascending:false}).then(({data, error}) => {
+  if (error) return;
+  accounts = data;
+  show(current);
+});
+</script>
+</body>
+</html>
