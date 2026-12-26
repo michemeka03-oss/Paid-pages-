@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Admin</title>
+<style>
+body{background:#eef0fb;color:#17163b;font:16px/1.5 system-ui,sans-serif;max-width:520px;margin:auto;padding:20px}
+form,.item{background:#fff;border-radius:18px;padding:18px;margin-bottom:14px}
+input,select,button{font:inherit;width:100%;box-sizing:border-box;padding:11px;margin:5px 0;border:1px solid #cfd0ea;border-radius:10px}
+button{background:#3d35e0;color:#fff;border:0;font-weight:600}
+[hidden]{display:none}
+</style>
+</head>
+<body>
+<h1>Admin</h1>
+<form id="login">
+  <input name="email" type="email" placeholder="Email" required>
+  <input name="password" type="password" placeholder="Password" required>
+  <button>Log in</button>
+</form>
+<div id="panel" hidden>
+  <form id="add">
+    <select name="platform"><option>TikTok</option><option>YouTube</option><option>Facebook</option><option>Instagram</option><option>X</option></select>
+    <input name="name" placeholder="Listing title (shown to buyers)" required>
+    <input name="followers" placeholder="Followers, e.g. 48K" required>
+    <input name="monthly" placeholder="Monthly earnings, e.g. $210" required>
+    <input name="cost" type="number" min="0" step="any" placeholder="Seller's price ($)" required>
+    <input name="markup" type="number" min="0" step="any" placeholder="Your markup ($)" required>
+    <input name="seller" placeholder="Seller contact (private)">
+    <p>Buyer pays: <b id="total">$0</b></p>
+    <button>Add listing</button>
+  </form>
+  <h2>Orders</h2>
+  <p>Check the money has arrived, mark the listing sold, then email the login details.</p>
+  <div id="orders"></div>
+  <h2>Listings</h2>
+  <div id="list"></div>
+</div>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script src="config.js"></script>
+<script>
+const db = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+const $ = id => document.getElementById(id);
+const esc = t => String(t ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const add = $("add");
+
+async function load(){
+  const {data, error} = await db.from("listings").select("*, costs(cost, seller)").order("id", {ascending:false});
+  if (error) return alert(error.message);
+  $("list").innerHTML = data.map(l => `<div class="item"><b>${esc(l.name)}</b> (${esc(l.platform)}) ${l.sold ? "SOLD" : ""}<br>
+    Price $${l.price} · Cost $${l.costs?.cost} · Profit $${l.price - l.costs?.cost}<br>Seller: ${esc(l.costs?.seller)}
+    <button onclick="toggle(${l.id},${!l.sold})">${l.sold ? "Mark available" : "Mark sold"}</button>
+    <button onclick="removeItem(${l.id})">Delete</button></div>`).join("");
+}
+async function loadOrders(){
+  const {data, error} = await db.from("orders").select("*, listings(name, price)").order("id", {ascending:false});
+  if (error) return alert(error.message);
+  $("orders").innerHTML = data.map(o => `<div class="item"><b>${esc(o.listings?.name)}</b> $${o.listings?.price}<br>
+    ${esc(o.method)}: ${esc(o.reference)}<br><a href="mailto:${encodeURIComponent(o.email)}">${esc(o.email)}</a></div>`).join("") || "<p>No orders yet.</p>";
+}
+async function toggle(id, sold){
+  const {error} = await db.from("listings").update({sold}).eq("id", id);
+  if (error) alert(error.message);
+  load();
+}
+async function removeItem(id){
+  if (!confirm("Delete this listing?")) return;
+  const {error} = await db.from("listings").delete().eq("id", id);
+  if (error) alert(error.message);
+  load();
+}
+function open_(){ $("login").hidden = true; $("panel").hidden = false; load(); loadOrders(); }
+
+$("login").onsubmit = async e => {
+  e.preventDefault();
+  const {error} = await db.auth.signInWithPassword(Object.fromEntries(new FormData(e.target)));
+  if (error) alert(error.message); else open_();
+};
+add.oninput = () => $("total").textContent = "$" + (Number(add.cost.value) + Number(add.markup.value));
+add.onsubmit = async e => {
+  e.preventDefault();
+  const f = Object.fromEntries(new FormData(add));
+  const {error} = await db.rpc("add_listing", {p_platform:f.platform, p_name:f.name, p_followers:f.followers,
+    p_monthly:f.monthly, p_cost:Number(f.cost), p_markup:Number(f.markup), p_seller:f.seller});
+  if (error) return alert(error.message);
+  add.reset(); $("total").textContent = "$0"; load();
+};
+db.auth.getSession().then(({data}) => { if (data.session) open_(); });
+</script>
+</body>
+</html>
