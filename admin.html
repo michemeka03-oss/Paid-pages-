@@ -66,7 +66,7 @@ async function toggle(id, sold){
   load();
 }
 async function removeItem(id){
-  if (!confirm("Delete this listing?")) return;
+  if (!confirm("Delete this listing? Its orders are deleted too. For a sold account, use Mark sold instead.")) return;
   const {error} = await db.from("listings").delete().eq("id", id);
   if (error) alert(error.message);
   load();
@@ -81,9 +81,11 @@ $("login").onsubmit = async e => {
 add.oninput = () => $("total").textContent = "$" + (Number(add.cost.value) + Number(add.markup.value));
 add.onsubmit = async e => {
   e.preventDefault();
+  const button = e.submitter; button.disabled = true;
   const f = Object.fromEntries(new FormData(add));
   const {error} = await db.rpc("add_listing", {p_platform:f.platform, p_name:f.name, p_followers:f.followers,
     p_monthly:f.monthly, p_cost:Number(f.cost), p_markup:Number(f.markup), p_seller:f.seller});
+  button.disabled = false;
   if (error) return alert(error.message);
   add.reset(); $("total").textContent = "$0"; load();
 };
