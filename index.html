@@ -61,7 +61,7 @@ a:focus-visible,button:focus-visible{outline:3px solid var(--ink);outline-offset
     <h2>How buying works</h2>
     <ol>
       <li>Pick an account and press Buy.</li>
-      <li>Pay by bank transfer or crypto, then send us your payment reference.</li>
+      <li>Pay using the details shown, then send us your payment reference.</li>
       <li>We confirm the payment and email you the login details.</li>
     </ol>
   </section>
@@ -82,7 +82,7 @@ a:focus-visible,button:focus-visible{outline:3px solid var(--ink);outline-offset
     <select name="method" id="method"><option>Bank transfer</option><option>Crypto</option></select>
     <div id="payTo"></div>
     <input name="email" type="email" placeholder="Your email" required>
-    <input name="reference" placeholder="Transfer reference or crypto transaction ID" required>
+    <input name="reference" placeholder="Payment reference or transaction ID" required>
     <button class="btn">I have paid</button>
     <button type="button" onclick="checkout.close()">Close</button>
     <p id="note" role="status"></p>
@@ -94,6 +94,10 @@ a:focus-visible,button:focus-visible{outline:3px solid var(--ink);outline-offset
 <script>
 const db = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
 let accounts = [];
+let rate = 0; // pounds per dollar, updated daily
+const pounds = usd => "£" + (usd * rate).toLocaleString("en-GB", {minimumFractionDigits:2, maximumFractionDigits:2});
+const rateReady = fetch("https://api.frankfurter.dev/v1/latest?base=USD&symbols=GBP")
+  .then(r => r.json()).then(d => rate = d.rates.GBP).catch(() => {});
 const esc = t => String(t ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 
 const grid = document.getElementById("grid");
@@ -107,7 +111,7 @@ function show(choice){
         <dl><div><dt>Followers</dt><dd>${esc(a.followers)}</dd></div>
         <div><dt>Earns monthly</dt><dd>${esc(a.monthly)}</dd></div></dl>
       </div>
-      <div class="buy"><span class="price">$${Number(a.price).toLocaleString()}</span>
+      <div class="buy"><span class="price">$${Number(a.price).toLocaleString()}${rate ? `<br><small>${pounds(a.price)}</small>` : ""}</span>
         <button class="btn" onclick="buy(${Number(a.id)})">Buy this</button></div>
     </article>`).join("");
   [...filters.children].forEach(b => b.setAttribute("aria-pressed", b.textContent === choice));
@@ -115,12 +119,17 @@ function show(choice){
 
 const el = id => document.getElementById(id);
 let chosen;
-const payInfo = () => el("payTo").textContent = el("method").value === "Crypto" ? CRYPTO : BANK;
+const payInfo = () => {
+  const crypto = el("method").value === "Crypto";
+  const usd = "$" + Number(chosen.price).toLocaleString();
+  el("item").textContent = chosen.name + ": " + (crypto ? "send " + usd + " in USDT" : rate ? "send " + pounds(chosen.price) + " (" + usd + ")" : usd);
+  el("payTo").textContent = crypto ? CRYPTO : BANK + (rate ? "" : "\nEmail " + EMAIL + " for the pound amount before paying.");
+};
 el("method").onchange = payInfo;
+if (!BANK) el("method").remove(0);
 function buy(id){
   chosen = accounts.find(a => a.id === id);
   el("order").reset(); el("note").textContent = ""; payInfo();
-  el("item").textContent = chosen.name + ": send $" + Number(chosen.price).toLocaleString();
   el("checkout").showModal();
 }
 el("order").onsubmit = async e => {
@@ -134,7 +143,8 @@ el("order").onsubmit = async e => {
 
 document.getElementById("sellLink").href = "mailto:" + EMAIL + "?subject=" + encodeURIComponent("I want to sell an account") + "&body=" + encodeURIComponent("Platform:\nAccount link:\nFollowers:\nMonthly earnings:\nAsking price:");
 document.getElementById("emailText").textContent = "Or write to " + EMAIL;
-db.from("listings").select("*").eq("sold", false).order("id", {ascending:false}).then(({data, error}) => {
+db.from("listings").select("*").eq("sold", false).order("id", {ascending:false}).then(async ({data, error}) => {
+  await rateReady;
   if (error || !data.length) {
     grid.textContent = error ? "Listings could not load. Please refresh." : "No accounts for sale right now. Check back soon.";
     return;
