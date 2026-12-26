@@ -1,6 +1,6 @@
 const SUPABASE_URL = "https://qioubslmxnccaikiolva.supabase.co";
 const SUPABASE_KEY = "sb_publishable_0Gg-zjiP9NT81U3XJCygTA_h4AXt4HV"; // never the secret key
-const EMAIL = "annabelejohnsn2@gmail.com";
+const EMAIL = "paid.pages01@gmail.com";
 
 // Buyers see these. Edit the text between the ` marks
 const BANK = `UK bank transfer in pounds (GBP) only
