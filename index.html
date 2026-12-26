@@ -55,7 +55,8 @@ a:focus-visible,button:focus-visible{outline:3px solid var(--ink);outline-offset
 
 <main class="wrap">
   <div id="listings" class="filters"></div>
-  <div class="grid" id="grid"></div>
+  <p>Pay by bank transfer or USDT when you press Buy.</p>
+  <div id="grid"></div>
 
   <section>
     <h2>How buying works</h2>
@@ -70,7 +71,6 @@ a:focus-visible,button:focus-visible{outline:3px solid var(--ink);outline-offset
     <h2>Have an account to sell?</h2>
     <p>Send us your platform, follower count and asking price.</p><br>
     <a class="btn" id="sellLink">Email us</a>
-    <p id="emailText"></p>
   </section>
 </main>
 
@@ -94,6 +94,7 @@ a:focus-visible,button:focus-visible{outline:3px solid var(--ink);outline-offset
 <script>
 const db = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
 let accounts = [];
+let loaded = false;
 let rate = 0; // pounds per dollar, updated daily
 const pounds = usd => "£" + (usd * rate).toLocaleString("en-GB", {minimumFractionDigits:2, maximumFractionDigits:2});
 const rateReady = fetch("https://api.frankfurter.dev/v1/latest?base=USD&symbols=GBP")
@@ -104,7 +105,7 @@ const grid = document.getElementById("grid");
 const filters = document.getElementById("listings");
 
 function show(choice){
-  grid.innerHTML = accounts.filter(a => choice === "All" || a.platform === choice).map(a => `
+  const card = a => `
     <article>
       <div class="top">
         <p>${esc(a.platform)}</p><h3>${esc(a.name)}</h3>
@@ -113,7 +114,13 @@ function show(choice){
       </div>
       <div class="buy"><span class="price">$${Number(a.price).toLocaleString()}${rate ? `<br><small>${pounds(a.price)}</small>` : ""}</span>
         <button class="btn" onclick="buy(${Number(a.id)})">Buy this</button></div>
-    </article>`).join("");
+    </article>`;
+  grid.innerHTML = PLATFORMS.filter(p => choice === "All" || p === choice).map(p => {
+    const items = accounts.filter(a => a.platform === p);
+    return `<h2 style="margin-top:36px">${p}</h2>` + (items.length
+      ? `<div class="grid">${items.map(card).join("")}</div>`
+      : `<p>${loaded ? `No ${p} accounts for sale yet.` : "Loading..."}</p>`);
+  }).join("");
   [...filters.children].forEach(b => b.setAttribute("aria-pressed", b.textContent === choice));
 }
 
@@ -123,7 +130,7 @@ const payInfo = () => {
   const crypto = el("method").value === "Crypto";
   const usd = "$" + Number(chosen.price).toLocaleString();
   el("item").textContent = chosen.name + ": " + (crypto ? "send " + usd + " in USDT" : rate ? "send " + pounds(chosen.price) + " (" + usd + ")" : usd);
-  el("payTo").textContent = crypto ? CRYPTO : BANK + (rate ? "" : "\nEmail " + EMAIL + " for the pound amount before paying.");
+  el("payTo").textContent = crypto ? CRYPTO : BANK + (rate ? "" : "\nUse the Email us button to get the pound amount before paying.");
 };
 el("method").onchange = payInfo;
 if (!BANK) el("method").remove(0);
@@ -136,26 +143,25 @@ el("order").onsubmit = async e => {
   e.preventDefault();
   const button = e.submitter; button.disabled = true;
   const {error} = await db.from("orders").insert({listing_id: chosen.id, ...Object.fromEntries(new FormData(e.target))});
-  el("note").textContent = error ? "Order not sent. Please email " + EMAIL : "Order received. We will email you after confirming your payment.";
+  el("note").textContent = error ? "Order not sent. Please use the Email us button." : "Order received. We will email you after confirming your payment.";
   button.disabled = !error;
   if (!error) setTimeout(() => button.disabled = false, 5000);
 };
 
 document.getElementById("sellLink").href = "mailto:" + EMAIL + "?subject=" + encodeURIComponent("I want to sell an account") + "&body=" + encodeURIComponent("Platform:\nAccount link:\nFollowers:\nMonthly earnings:\nAsking price:");
-document.getElementById("emailText").textContent = "Or write to " + EMAIL;
+const PLATFORMS = ["Facebook", "X", "YouTube", "TikTok", "Instagram"];
+["All", ...PLATFORMS].forEach(p => {
+  const b = document.createElement("button");
+  b.textContent = p;
+  b.onclick = () => show(p);
+  filters.appendChild(b);
+});
+show("All");
 db.from("listings").select("*").eq("sold", false).order("id", {ascending:false}).then(async ({data, error}) => {
   await rateReady;
-  if (error || !data.length) {
-    grid.textContent = error ? "Listings could not load. Please refresh." : "No accounts for sale right now. Check back soon.";
-    return;
-  }
+  if (error) { grid.textContent = "Listings could not load. Please refresh."; return; }
   accounts = data;
-  ["All", ...new Set(accounts.map(a => a.platform))].forEach(p => {
-    const b = document.createElement("button");
-    b.textContent = p;
-    b.onclick = () => show(p);
-    filters.appendChild(b);
-  });
+  loaded = true;
   show("All");
 });
 </script>
