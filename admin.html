@@ -57,7 +57,7 @@ async function load(){
 async function loadOrders(){
   const {data, error} = await db.from("orders").select("*, listings(name, price)").order("id", {ascending:false});
   if (error) return alert(error.message);
-  $("orders").innerHTML = data.map(o => `<div class="item"><b>${esc(o.listings?.name)}</b> $${o.listings?.price}<br>
+  $("orders").innerHTML = data.map(o => `<div class="item"><b>${esc(o.item || o.listings?.name)}</b> ${o.listings ? "$" + o.listings.price : ""}<br>
     ${esc(o.method)}: ${esc(o.reference)}<br><a href="mailto:${encodeURIComponent(o.email)}">${esc(o.email)}</a></div>`).join("") || "<p>No orders yet.</p>";
 }
 async function toggle(id, sold){
@@ -92,4 +92,3 @@ add.onsubmit = async e => {
 db.auth.getSession().then(({data}) => { if (data.session) open_(); });
 </script>
 </body>
-</html>
